@@ -33,16 +33,45 @@ jobs:
           unzip -q gradle-8.9-bin.zip
           echo "$GITHUB_WORKSPACE/gradle-8.9/bin" >> "$GITHUB_PATH"
 
-      # 4. Set up Android SDK
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      # 5. Install SDK packages
-      - name: Install Android SDK packages
+      # 4. Set up Android SDK manually
+      - name: Install Android SDK
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          set -e
 
-      # 6. Find and extract uploaded ZIP
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          cd "$ANDROID_HOME"
+
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+
+          unzip -q commandlinetools-linux-11076708_latest.zip
+
+          mkdir -p cmdline-tools/latest
+          mv cmdline-tools/* cmdline-tools/latest/ 2>/dev/null || true
+
+          echo "$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      # 5. Install Android SDK packages
+      - name: Install SDK packages
+        run: |
+          set -e
+
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      # 6. Find and extract project ZIP
       - name: Extract project ZIP
         run: |
           set -e
@@ -50,11 +79,11 @@ jobs:
           ZIP_FILE=$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -name "*.zip" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Project ZIP not found."
+            echo "ERROR: Project ZIP not found"
             exit 1
           fi
 
-          echo "Found ZIP: $ZIP_FILE"
+          echo "ZIP found: $ZIP_FILE"
 
           mkdir -p "$GITHUB_WORKSPACE/project"
           unzip -o "$ZIP_FILE" -d "$GITHUB_WORKSPACE/project"
@@ -64,25 +93,23 @@ jobs:
         run: |
           set -e
 
-          PROJECT_DIR=$(find "$GITHUB_WORKSPACE/project" -type f -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
+          SETTINGS=$(find "$GITHUB_WORKSPACE/project" -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
 
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle not found."
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle not found"
             exit 1
           fi
 
-          PROJECT_ROOT=$(dirname "$PROJECT_DIR")
+          PROJECT_ROOT=$(dirname "$SETTINGS")
 
           echo "ANDROID_PROJECT=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
-          echo "Android project located at:"
-          echo "$PROJECT_ROOT"
+          echo "Project root: $PROJECT_ROOT"
 
       # 8. Generate Gradle wrapper
       - name: Generate Gradle wrapper
         run: |
           set -e
-
           cd "$ANDROID_PROJECT"
           gradle wrapper --gradle-version 8.9
 
@@ -92,11 +119,10 @@ jobs:
           cd "$ANDROID_PROJECT"
           chmod +x gradlew
 
-      # 10. Build Debug APK
+      # 10. Build APK
       - name: Build Debug APK
         run: |
           set -e
-
           cd "$ANDROID_PROJECT"
           ./gradlew assembleDebug --stacktrace
 
@@ -105,23 +131,23 @@ jobs:
         run: |
           set -e
 
-          APK=$(find "$ANDROID_PROJECT/app/build/outputs/apk/debug" -type f -name "*.apk" | head -n 1)
+          APK=$(find "$ANDROID_PROJECT/app/build/outputs/apk/debug" -name "*.apk" -type f | head -n 1)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: APK was not generated."
+            echo "ERROR: APK not generated"
             exit 1
           fi
-
-          echo "APK successfully generated:"
-          ls -lh "$APK"
 
           mkdir -p "$GITHUB_WORKSPACE/apk-output"
           cp "$APK" "$GITHUB_WORKSPACE/apk-output/MoneyTools-debug.apk"
 
+          ls -lh "$GITHUB_WORKSPACE/apk-output/MoneyTools-debug.apk"
+
       # 12. Upload APK
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MoneyTools-debug-apk
           path: apk-output/MoneyTools-debug.apk
           if-no-files-found: error
+          retention-days: 30
