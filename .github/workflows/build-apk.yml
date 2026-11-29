@@ -15,12 +15,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-
-      # 1. Checkout source code
+      # 1. Checkout repository
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      # 2. Set up JDK 17
+      # 2. Setup JDK 17
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -30,12 +29,11 @@ jobs:
       # 3. Install Gradle 8.9
       - name: Install Gradle 8.9
         run: |
-          set -e
           wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
           unzip -q gradle-8.9-bin.zip
           echo "$GITHUB_WORKSPACE/gradle-8.9/bin" >> "$GITHUB_PATH"
 
-      # 4. Install Android SDK command line tools
+      # 4. Install Android SDK command-line tools
       - name: Install Android SDK
         run: |
           set -e
@@ -53,10 +51,21 @@ jobs:
 
           mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
 
-          mv "$ANDROID_HOME/cmdline-tools/bin" "$ANDROID_HOME/cmdline-tools/latest/" 2>/dev/null || true
-          mv "$ANDROID_HOME/cmdline-tools/lib" "$ANDROID_HOME/cmdline-tools/latest/" 2>/dev/null || true
-          mv "$ANDROID_HOME/cmdline-tools/NOTICE.txt" "$ANDROID_HOME/cmdline-tools/latest/" 2>/dev/null || true
-          mv "$ANDROID_HOME/cmdline-tools/source.properties" "$ANDROID_HOME/cmdline-tools/latest/" 2>/dev/null || true
+          if [ -d "$ANDROID_HOME/cmdline-tools/bin" ]; then
+            mv "$ANDROID_HOME/cmdline-tools/bin" "$ANDROID_HOME/cmdline-tools/latest/"
+          fi
+
+          if [ -d "$ANDROID_HOME/cmdline-tools/lib" ]; then
+            mv "$ANDROID_HOME/cmdline-tools/lib" "$ANDROID_HOME/cmdline-tools/latest/"
+          fi
+
+          if [ -f "$ANDROID_HOME/cmdline-tools/NOTICE.txt" ]; then
+            mv "$ANDROID_HOME/cmdline-tools/NOTICE.txt" "$ANDROID_HOME/cmdline-tools/latest/"
+          fi
+
+          if [ -f "$ANDROID_HOME/cmdline-tools/source.properties" ]; then
+            mv "$ANDROID_HOME/cmdline-tools/source.properties" "$ANDROID_HOME/cmdline-tools/latest/"
+          fi
 
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
@@ -64,7 +73,7 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      # 5. Install Android SDK packages
+      # 5. Install SDK packages
       - name: Install Android SDK packages
         run: |
           set -e
@@ -76,12 +85,12 @@ jobs:
 
           yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
 
-      # 6. Find ZIP
+      # 6. Find project ZIP
       - name: Find project ZIP
         run: |
           set -e
 
-          ZIP_FILE=$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -name "*.zip" | head -n 1)
+          ZIP_FILE=$(find "$GITHUB_WORKSPACE" -maxdepth 3 -type f -name "*.zip" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
             echo "ERROR: Project ZIP not found."
@@ -90,9 +99,9 @@ jobs:
 
           echo "PROJECT_ZIP=$ZIP_FILE" >> "$GITHUB_ENV"
 
-          echo "ZIP found: $ZIP_FILE"
+          echo "Found ZIP: $ZIP_FILE"
 
-      # 7. Extract ZIP
+      # 7. Extract project ZIP
       - name: Extract project ZIP
         run: |
           set -e
@@ -109,7 +118,7 @@ jobs:
           SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/project" -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
 
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: Android settings.gradle not found."
+            echo "ERROR: settings.gradle not found."
             exit 1
           fi
 
@@ -117,7 +126,7 @@ jobs:
 
           echo "ANDROID_PROJECT=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
-          echo "Project directory: $PROJECT_ROOT"
+          echo "Project root: $PROJECT_ROOT"
 
       # 9. Generate Gradle wrapper
       - name: Generate Gradle wrapper
@@ -137,7 +146,7 @@ jobs:
 
           chmod +x gradlew
 
-      # 11. Build Debug APK
+      # 11. Build APK
       - name: Build Debug APK
         run: |
           set -e
@@ -158,15 +167,15 @@ jobs:
             exit 1
           fi
 
-          echo "APK successfully generated:"
-          ls -lh "$APK_FILE"
-
           mkdir -p "$GITHUB_WORKSPACE/apk-output"
 
           cp "$APK_FILE" "$GITHUB_WORKSPACE/apk-output/MoneyTools-debug.apk"
 
-      # 13. Upload APK artifact
-      - name: Upload APK
+          echo "APK verified:"
+          ls -lh "$GITHUB_WORKSPACE/apk-output/MoneyTools-debug.apk"
+
+      # 13. Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MoneyTools-debug-apk
