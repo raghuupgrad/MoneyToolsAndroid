@@ -1,15 +1,13 @@
-name: Build MoneyTools APK
+name: Build MoneyTools APK (Self-Generating)
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,62 +24,32 @@ jobs:
           unzip -q gradle-8.7-bin.zip
           echo "$PWD/gradle-8.7/bin" >> "$GITHUB_PATH"
 
-      - name: Generate Android project
+      - name: Generate Android project and embed MoneyTools website
         run: |
           set -e
+          mkdir -p app/src/main/assets app/src/main/java/in/moneytools/app app/src/main/res/drawable app/src/main/res/mipmap-hdpi app/src/main/res/mipmap-mdpi app/src/main/res/mipmap-xhdpi app/src/main/res/mipmap-xxhdpi app/src/main/res/mipmap-xxxhdpi
 
-          mkdir -p app/src/main/assets
-          mkdir -p app/src/main/java/in/moneytools/app
-          mkdir -p app/src/main/res/drawable
-
-          # Copy website into Android assets
-          cp index.html app/src/main/assets/index.html
-
-          # Settings
           cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
           rootProject.name = "MoneyTools"
           include(":app")
           EOF
 
-          # Root Gradle
           cat > build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.5.2' apply false
-          }
+          plugins { id 'com.android.application' version '8.5.2' apply false }
           EOF
 
-          # Gradle properties
           cat > gradle.properties <<'EOF'
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.useAndroidX=true
           EOF
 
-          # App Gradle
           cat > app/build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application'
-          }
-
+          plugins { id 'com.android.application' }
           android {
               namespace 'in.moneytools.app'
               compileSdk 35
-
               defaultConfig {
                   applicationId 'in.moneytools.app'
                   minSdk 23
@@ -92,35 +60,26 @@ jobs:
           }
           EOF
 
-          # Android Manifest
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.INTERNET"/>
-
-              <application
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="MoneyTools"
-                  android:usesCleartextTraffic="true">
-
-                  <activity
-                      android:name="in.moneytools.app.MainActivity"
-                      android:exported="true">
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-
-                  </activity>
-              </application>
+            <uses-permission android:name="android.permission.INTERNET" />
+            <application
+                android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                android:label="MoneyTools"
+                android:icon="@drawable/ic_moneytools"
+                android:usesCleartextTraffic="true">
+              <activity android:name="in.moneytools.app.MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
           </manifest>
           EOF
 
-          # MainActivity
           cat > app/src/main/java/in/moneytools/app/MainActivity.java <<'EOF'
           package in.moneytools.app;
-
           import android.app.Activity;
           import android.os.Bundle;
           import android.webkit.WebView;
@@ -129,27 +88,39 @@ jobs:
           import android.view.KeyEvent;
 
           public class MainActivity extends Activity {
-
               WebView web;
-
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-
+              @Override public void onCreate(Bundle b) {
+                  super.onCreate(b);
                   web = new WebView(this);
-
                   web.getSettings().setJavaScriptEnabled(true);
                   web.getSettings().setDomStorageEnabled(true);
-
                   web.setWebViewClient(new WebViewClient());
                   web.setWebChromeClient(new WebChromeClient());
-
                   setContentView(web);
-
                   web.loadUrl("file:///android_asset/index.html");
               }
+              @Override public boolean onKeyDown(int key, KeyEvent e) {
+                  if (key == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack()) {
+                      web.goBack();
+                      return true;
+                  }
+                  return super.onKeyDown(key, e);
+              }
+              @Override public void onDestroy() {
+                  if (web != null) web.destroy();
+                  super.onDestroy();
+              }
+          }
+          EOF
 
-              @Override
-              public boolean onKeyDown(int keyCode, KeyEvent event) {
-
-                  if
+          cat > app/src/main/res/drawable/ic_moneytools.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="96dp"
+              android:height="96dp"
+              android:viewportWidth="96"
+              android:viewportHeight="96">
+            <path android:fillColor="#5B21B6" android:pathData="M0,0h96v96h-96z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M20,16h56a8,8 0,0 1,8 8v48a8,8 0,0 1,-8 8h-56a8,8 0,0 1,-8 -8v-48a8,8 0,0 1,8 -8z"/>
+            <path android:fillColor="#5B21B6" android:pathData="M26,26h44v12h-44z M26,46h10v10h-10z M43,46h10v10h-10z M60,46h10v10h-10z M26,63h10v10h-10z M43,63h10v10h-10z M60,63h10v10h-10z"/>
+          </vector>
+          EOF
